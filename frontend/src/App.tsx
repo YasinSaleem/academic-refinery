@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
+import { ViewToggle } from "./components/ViewToggle";
+import { PDFPreview } from "./components/PDFPreview";
 
 type Run = {
   id: number;
@@ -96,6 +98,11 @@ export default function App() {
   const chatInputRef = useRef<HTMLInputElement>(null);
   const chatHistoryRef = useRef<HTMLDivElement>(null);
 
+  // Dual-view system state
+  const [currentView, setCurrentView] = useState<'edit' | 'preview'>('edit');
+  const [isGeneratingPreview, setIsGeneratingPreview] = useState(false);
+  const [hasPreview, setHasPreview] = useState(false);
+
   const paragraphCount = useMemo(() => {
     if (!doc || doc.source !== "docx") return 0;
     return doc.paragraphs.length;
@@ -158,7 +165,7 @@ export default function App() {
     const range = selection.getRangeAt(0);
     const selectionRange = range.cloneRange();
     
-    paragraphElements.forEach((paraElem) => {
+    paragraphElements.forEach((paraElem: Element) => {
       const paraId = parseInt(paraElem.getAttribute("data-paragraph-id") || "-1");
       if (paraId === -1) return;
       
@@ -357,10 +364,12 @@ export default function App() {
 
   const pushHistory = (nextState: DocumentState) => {
     if (doc) {
-      setHistory((prev) => [...prev, doc]);
+      setHistory((prev: DocumentState[]) => [...prev, doc]);
       setFuture([]);
     }
     setDoc(nextState);
+    // Invalidate preview when document is modified
+    invalidatePreview();
   };
 
   const syncStateWithServer = async (stateToSync: DocumentState) => {
@@ -378,8 +387,8 @@ export default function App() {
   const undo = async () => {
     if (history.length === 0) return;
     const prev = history[history.length - 1];
-    setHistory((h) => h.slice(0, -1));
-    if (doc) setFuture((f) => [doc, ...f]);
+    setHistory((h: DocumentState[]) => h.slice(0, -1));
+    if (doc) setFuture((f: DocumentState[]) => [doc, ...f]);
     setDoc(prev);
     // Sync the reverted state back to the server
     await syncStateWithServer(prev);
@@ -388,8 +397,8 @@ export default function App() {
   const redo = async () => {
     if (future.length === 0) return;
     const next = future[0];
-    setFuture((f) => f.slice(1));
-    if (doc) setHistory((h) => [...h, doc]);
+    setFuture((f: DocumentState[]) => f.slice(1));
+    if (doc) setHistory((h: DocumentState[]) => [...h, doc]);
     setDoc(next);
     // Sync the redone state back to the server
     await syncStateWithServer(next);
@@ -414,7 +423,7 @@ export default function App() {
     if (!doc || !chatInput.trim()) return;
     const message = chatInput.trim();
     setChatInput("");
-    setMessages((prev) => [...prev, { role: "user", content: message }]);
+    setMessages((prev: ChatMessage[]) => [...prev, { role: "user", content: message }]);
     setLoading(true);
     setError(null);
     
@@ -447,7 +456,7 @@ export default function App() {
       });
       pushHistory(response.data.state);
       if (response.data.doc_id) setDocId(response.data.doc_id);
-      setMessages((prev) => [
+      setMessages((prev: ChatMessage[]) => [
         ...prev,
         { role: "assistant", content: response.data.assistant_message },
       ]);
@@ -519,6 +528,76 @@ export default function App() {
         err?.message ||
         "Export failed. Check the backend logs.";
       setError(messageText);
+    }
+  };
+
+  // Dual-view system functions
+  const generatePreview = async () => {
+    if (!docId || !doc || doc.source !== "docx") return;
+    setIsGeneratingPreview(true);
+    setError(null);
+    try {
+      const response = await axios.post<{
+        status: string;
+        message: string;
+        url: string;
+      }>("http://localhost:8000/preview/generate", { doc_id: docId });
+      if (response.data.status === "ready") {
+        setHasPreview(true);
+        setCurrentView("preview");
+      }
+    } catch (err: any) {
+      const messageText =
+        err?.response?.data?.detail ||
+        err?.message ||
+        "Failed to generate preview.";
+      setError(messageText);
+    } finally {
+      setIsGeneratingPreview(false);
+    }
+  };
+
+  const refreshPreview = async () => {
+    if (!docId) return;
+    // Delete old preview and generate new one
+    try {
+      await axios.delete(`http://localhost:8000/preview/${docId}`);
+      setHasPreview(false);
+      await generatePreview();
+    } catch (err: any) {
+      console.error("Failed to refresh preview:", err);
+      // If delete fails, try generating anyway
+      await generatePreview();
+    }
+  };
+
+  const checkPreviewStatus = async () => {
+    if (!docId) return;
+    try {
+      const response = await axios.get<{
+        exists: boolean;
+      }>(`http://localhost:8000/preview/status/${docId}`);
+      setHasPreview(response.data.exists);
+    } catch (err) {
+      setHasPreview(false);
+    }
+  };
+
+  // Check preview status when doc changes
+  useEffect(() => {
+    if (docId) {
+      checkPreviewStatus();
+    } else {
+      setHasPreview(false);
+      setCurrentView("edit");
+    }
+  }, [docId]);
+
+  // Reset preview when document is modified
+  const invalidatePreview = () => {
+    setHasPreview(false);
+    if (currentView === "preview") {
+      setCurrentView("edit");
     }
   };
 
@@ -796,90 +875,115 @@ export default function App() {
 
         <section className="panel right">
           <div className="panel-header">
-            <h2>Preview</h2>
-            <p>Rendered from the parsed document state.</p>
-          </div>
-          <div 
-            className="preview" 
-            ref={previewRef}
-            onMouseUp={handleTextSelection}
-          >
-            {!doc && (
-              <div className="empty">
-                Upload a .docx file to render the preview.
-              </div>
-            )}
+            <div>
+              <h2>{currentView === 'edit' ? 'Edit View' : 'Preview'}</h2>
+              <p>
+                {currentView === 'edit' 
+                  ? 'Select text for AI context' 
+                  : 'Exact rendering via LibreOffice'}
+              </p>
+            </div>
             {doc?.source === "docx" && (
-              <div className="preview-hint">
-                Tip: Select text to add it as context for your queries
-              </div>
-            )}
-            
-            {/* Selection Toolbar */}
-            {showSelectionToolbar && (
-              <div 
-                className="selection-toolbar"
-                style={{
-                  position: 'absolute',
-                  left: `${toolbarPosition.x}px`,
-                  top: `${toolbarPosition.y}px`,
-                  transform: 'translateX(-50%)'
-                }}
-              >
-                <button 
-                  className="toolbar-btn primary"
-                  onClick={addSelectionToContext}
-                >
-                  <span className="btn-icon">💬</span>
-                  Ask AI
-                </button>
-                <button 
-                  className="toolbar-btn"
-                  onClick={() => {
-                    navigator.clipboard.writeText(selectionContext?.text || "");
-                    setShowSelectionToolbar(false);
-                  }}
-                >
-                  Copy
-                </button>
-              </div>
-            )}
-            
-            {doc?.source === "docx" &&
-              doc.paragraphs.map((para) => (
-                <p
-                  key={para.id}
-                  data-paragraph-id={para.id}
-                  className={`paragraph ${
-                    highlightedParagraphs.has(para.id) ? "highlight" : ""
-                  } ${para.is_heading ? "heading" : ""} ${
-                    para.is_heading && para.heading_level
-                      ? `heading-${para.heading_level}`
-                      : ""
-                  }`}
-                  onClick={() => {
-                    setSelectedParagraphId(para.id);
-                  }}
-                  data-selected={selectedParagraphId === para.id ? "true" : "false"}
-                >
-                  {para.runs.map((run) => {
-                    const style: React.CSSProperties = {
-                      fontWeight: run.bold ? "700" : "400",
-                      fontStyle: run.italic ? "italic" : "normal",
-                      fontSize: run.size ? `${run.size}pt` : undefined,
-                    };
-                    return (
-                      <span key={run.id} className="run" style={style}>
-                        {run.text}
-                      </span>
-                    );
-                  })}
-                </p>
-              ))}
-            {doc?.source === "pdf" && (
-              <pre className="pdf-preview">{doc.markdown}</pre>
+              <ViewToggle
+                currentView={currentView}
+                onViewChange={setCurrentView}
+                hasPreview={hasPreview}
+                isGenerating={isGeneratingPreview}
+                onGeneratePreview={generatePreview}
+                disabled={!doc}
+              />
             )}
           </div>
+          
+          {currentView === 'preview' && doc?.source === "docx" && docId ? (
+            <PDFPreview
+              docId={docId}
+              onClose={() => setCurrentView('edit')}
+              onRefresh={refreshPreview}
+            />
+          ) : (
+            <div 
+              className="preview" 
+              ref={previewRef}
+              onMouseUp={handleTextSelection}
+            >
+              {!doc && (
+                <div className="empty">
+                  Upload a .docx file to render the preview.
+                </div>
+              )}
+              {doc?.source === "docx" && (
+                <div className="preview-hint">
+                  Tip: Select text to add it as context for your queries
+                </div>
+              )}
+              
+              {/* Selection Toolbar */}
+              {showSelectionToolbar && (
+                <div 
+                  className="selection-toolbar"
+                  style={{
+                    position: 'absolute',
+                    left: `${toolbarPosition.x}px`,
+                    top: `${toolbarPosition.y}px`,
+                    transform: 'translateX(-50%)'
+                  }}
+                >
+                  <button 
+                    className="toolbar-btn primary"
+                    onClick={addSelectionToContext}
+                  >
+                    <span className="btn-icon">💬</span>
+                    Ask AI
+                  </button>
+                  <button 
+                    className="toolbar-btn"
+                    onClick={() => {
+                      navigator.clipboard.writeText(selectionContext?.fullText || "");
+                      setShowSelectionToolbar(false);
+                    }}
+                  >
+                    Copy
+                  </button>
+                </div>
+              )}
+              
+              {doc?.source === "docx" &&
+                doc.paragraphs.map((para) => (
+                  <p
+                    key={para.id}
+                    data-paragraph-id={para.id}
+                    className={`paragraph ${
+                      highlightedParagraphs.has(para.id) ? "highlight" : ""
+                    } ${para.is_heading ? "heading" : ""} ${
+                      para.is_heading && para.heading_level
+                        ? `heading-${para.heading_level}`
+                        : ""
+                    }`}
+                    onClick={() => {
+                      setSelectedParagraphId(para.id);
+                    }}
+                    data-selected={selectedParagraphId === para.id ? "true" : "false"}
+                  >
+                    {para.runs.map((run) => {
+                      const style: React.CSSProperties = {
+                        fontWeight: run.bold ? "700" : "400",
+                        fontStyle: run.italic ? "italic" : "normal",
+                        fontSize: run.size ? `${run.size}pt` : undefined,
+                      };
+                      return (
+                        <span key={run.id} className="run" style={style}>
+                          {run.text}
+                        </span>
+                      );
+                    })}
+                  </p>
+                ))}
+              {doc?.source === "pdf" && (
+                <pre className="pdf-preview">{doc.markdown}</pre>
+              )}
+            </div>
+          )}
         </section>
       </main>
     </div>

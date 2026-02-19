@@ -1,11 +1,13 @@
 import json
 import os
 from typing import Any, Dict, Optional, Tuple
+from pathlib import Path
 
 from openai import OpenAI
 from dotenv import load_dotenv
 
-load_dotenv()
+# Load .env from project root (one level up from backend directory)
+load_dotenv(dotenv_path=Path(__file__).parent.parent / ".env")
 
 
 TOOLS = [

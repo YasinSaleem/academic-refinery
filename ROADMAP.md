@@ -11,6 +11,18 @@
 - [ ] Font family changes
 - [ ] Remove formatting (clear all styles)
 
+### Dual-View Document System (COMPLETED)
+- [x] Backend PDF generation service with LibreOffice integration
+- [x] `/preview/generate` endpoint for on-demand PDF conversion
+- [x] Temporary PDF storage with automatic cleanup
+- [x] Frontend ViewToggle component (Edit View ↔ Preview)
+- [x] PDFPreview component with iframe rendering
+- [x] Integration with existing App.tsx state management
+- [x] Docker configuration with LibreOffice
+- [x] Loading states and error handling for PDF generation
+- [x] TypeScript type definitions installed and errors fixed
+- [ ] **FUTURE**: PDF text selection for AI context (requires react-pdf)
+
 ### Document Operations
 - [ ] Save session state (localStorage)
 - [ ] Load recent documents

@@ -5,9 +5,11 @@ import tempfile
 import re
 from typing import Any, Dict, List, Optional
 from uuid import uuid4
+from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv()
+# Load .env from project root (one level up from backend directory)
+load_dotenv(dotenv_path=Path(__file__).parent.parent / ".env")
 
 try:
     from backend.tools.parser import parse_document
@@ -41,6 +43,13 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Include preview router
+try:
+    from backend.routers import preview
+except ImportError:
+    from routers import preview
+app.include_router(preview.router)
 
 DOC_STORE: Dict[str, Dict[str, Any]] = {}
 
