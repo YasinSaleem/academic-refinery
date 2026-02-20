@@ -3,6 +3,7 @@ DocxManager - Low-level DOCX manipulation using lxml and zipfile.
 This provides surgical precision for editing while preserving all formatting.
 """
 
+import copy
 import zipfile
 import shutil
 import os
@@ -41,9 +42,7 @@ class DocxManager:
                 self.xml_tree = etree.parse(doc_xml)
                 self.xml_root = self.xml_tree.getroot()
         except KeyError:
-            raise ValueError(
-                f"Invalid DOCX file: {self.file_path} (missing document.xml)"
-            )
+            raise ValueError(f"Invalid DOCX file: {self.file_path} (missing document.xml)")
 
         return self
 
@@ -115,9 +114,7 @@ class DocxManager:
 
         for r_elem in self.get_runs_in_paragraph(p_elem):
             run_text = self.get_run_text(r_elem)
-            if (
-                run_text or len(runs_info) == 0
-            ):  # Include empty runs if they're the first
+            if run_text or len(runs_info) == 0:  # Include empty runs if they're the first
                 run_info = {
                     "element": r_elem,
                     "text": run_text,
@@ -138,21 +135,15 @@ class DocxManager:
         if rPr is not None:
             # Bold
             b_elem = rPr.find("w:b", NSMAP)
-            props["bold"] = b_elem is not None and (
-                b_elem.get(f"{{{NSMAP['w']}}}val") != "0"
-            )
+            props["bold"] = b_elem is not None and (b_elem.get(f"{{{NSMAP['w']}}}val") != "0")
 
             # Italic
             i_elem = rPr.find("w:i", NSMAP)
-            props["italic"] = i_elem is not None and (
-                i_elem.get(f"{{{NSMAP['w']}}}val") != "0"
-            )
+            props["italic"] = i_elem is not None and (i_elem.get(f"{{{NSMAP['w']}}}val") != "0")
 
             # Underline
             u_elem = rPr.find("w:u", NSMAP)
-            props["underline"] = (
-                u_elem.get(f"{{{NSMAP['w']}}}val") if u_elem is not None else None
-            )
+            props["underline"] = u_elem.get(f"{{{NSMAP['w']}}}val") if u_elem is not None else None
 
             # Font size (half-points)
             sz_elem = rPr.find("w:sz", NSMAP)
@@ -173,31 +164,27 @@ class DocxManager:
             # Color
             color_elem = rPr.find("w:color", NSMAP)
             props["color"] = (
-                color_elem.get(f"{{{NSMAP['w']}}}val")
-                if color_elem is not None
-                else None
+                color_elem.get(f"{{{NSMAP['w']}}}val") if color_elem is not None else None
             )
 
             # Highlight
             highlight_elem = rPr.find("w:highlight", NSMAP)
             props["highlight"] = (
-                highlight_elem.get(f"{{{NSMAP['w']}}}val")
-                if highlight_elem is not None
-                else None
+                highlight_elem.get(f"{{{NSMAP['w']}}}val") if highlight_elem is not None else None
             )
 
             # Font family
             rFonts_elem = rPr.find("w:rFonts", NSMAP)
             if rFonts_elem is not None:
-                props["font"] = rFonts_elem.get(
-                    f"{{{NSMAP['w']}}}ascii"
-                ) or rFonts_elem.get(f"{{{NSMAP['w']}}}hAnsi")
+                props["font"] = rFonts_elem.get(f"{{{NSMAP['w']}}}ascii") or rFonts_elem.get(
+                    f"{{{NSMAP['w']}}}hAnsi"
+                )
 
         return props
 
     def clone_run(self, r_elem: etree._Element) -> etree._Element:
         """Create a deep copy of a run element."""
-        return etree.deepcopycopy(r_elem)
+        return copy.deepcopy(r_elem)
 
     def create_run(
         self,

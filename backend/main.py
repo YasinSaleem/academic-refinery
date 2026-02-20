@@ -67,9 +67,10 @@ async def llm_status():
 @app.post("/upload")
 async def upload_doc(file: UploadFile = File(...)):
     filename = file.filename.lower()
-    if not (filename.endswith(".docx") or filename.endswith(".pdf")):
+    if not filename.endswith(".docx"):
         raise HTTPException(
-            status_code=400, detail="Only .docx or .pdf files are accepted"
+            status_code=400,
+            detail="Only .docx files are accepted. PDF uploads are not supported for editing.",
         )
 
     tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".docx")
@@ -78,15 +79,9 @@ async def upload_doc(file: UploadFile = File(...)):
     tmp.flush()
 
     doc_id = str(uuid4())
-    if filename.endswith(".pdf"):
-        parsed = parse_pdf(tmp.name)
-        DOC_STORE[doc_id] = {"path": tmp.name, "type": "pdf", "heading_overrides": {}}
-    else:
-        parsed = parse_document(tmp.name)
-        DOC_STORE[doc_id] = {"path": tmp.name, "type": "docx", "heading_overrides": {}}
-        parsed = _apply_heading_overrides(
-            parsed, DOC_STORE[doc_id]["heading_overrides"]
-        )
+    parsed = parse_document(tmp.name)
+    DOC_STORE[doc_id] = {"path": tmp.name, "type": "docx", "heading_overrides": {}}
+    parsed = _apply_heading_overrides(parsed, DOC_STORE[doc_id]["heading_overrides"])
     return {"doc_id": doc_id, "state": parsed}
 
 
@@ -124,9 +119,7 @@ async def export_doc(req: ExportRequest):
         )
 
     if req.state.get("source") != "docx":
-        raise HTTPException(
-            status_code=400, detail="Export is only supported for .docx documents"
-        )
+        raise HTTPException(status_code=400, detail="Export is only supported for .docx documents")
 
     tmp = tempfile.NamedTemporaryFile(delete=False, suffix=".docx")
     export_docx(req.state, tmp.name)
@@ -158,9 +151,7 @@ async def sync_state(req: SyncStateRequest):
 
     entry = DOC_STORE[req.doc_id]
     if entry.get("type") != "docx":
-        raise HTTPException(
-            status_code=400, detail="Sync is only supported for .docx documents"
-        )
+        raise HTTPException(status_code=400, detail="Sync is only supported for .docx documents")
 
     if req.state.get("source") != "docx":
         raise HTTPException(status_code=400, detail="Invalid state format")
@@ -182,16 +173,12 @@ async def set_heading(req: HeadingRequest):
     if req.doc_id and req.doc_id in DOC_STORE:
         entry = DOC_STORE[req.doc_id]
         if entry.get("type") != "docx":
-            raise HTTPException(
-                status_code=400, detail="Headings can only be updated for .docx"
-            )
+            raise HTTPException(status_code=400, detail="Headings can only be updated for .docx")
         state = parse_document(entry["path"])
         state = _apply_heading_overrides(state, entry.get("heading_overrides", {}))
 
     if state.get("source") != "docx":
-        raise HTTPException(
-            status_code=400, detail="Headings can only be updated for .docx"
-        )
+        raise HTTPException(status_code=400, detail="Headings can only be updated for .docx")
 
     paragraphs = state.get("paragraphs", [])
     if req.paragraph_id < 0 or req.paragraph_id >= len(paragraphs):
@@ -250,9 +237,7 @@ def _apply_heading_overrides(state: Dict[str, Any], overrides: Dict[str, Any]):
     return state
 
 
-def _apply_state_to_docx(
-    doc_path: str, state: Dict[str, Any], paragraph_ids: list[int]
-):
+def _apply_state_to_docx(doc_path: str, state: Dict[str, Any], paragraph_ids: list[int]):
     """
     Apply state changes to DOCX file using hybrid approach.
     Uses lxml for surgical text replacement to preserve ALL formatting.
@@ -291,9 +276,7 @@ def _apply_state_to_docx(
         _apply_state_to_docx_legacy(doc_path, state, paragraph_ids)
 
 
-def _apply_state_to_docx_legacy(
-    doc_path: str, state: Dict[str, Any], paragraph_ids: list[int]
-):
+def _apply_state_to_docx_legacy(doc_path: str, state: Dict[str, Any], paragraph_ids: list[int]):
     """Legacy python-docx approach (loses formatting but more stable)."""
     from docx import Document
     from docx.shared import Pt
@@ -310,9 +293,7 @@ def _apply_state_to_docx_legacy(
         for run in src_para.get("runs", []):
             r = target.add_run(run.get("text", ""))
             r.bold = bool(run.get("bold")) if run.get("bold") is not None else None
-            r.italic = (
-                bool(run.get("italic")) if run.get("italic") is not None else None
-            )
+            r.italic = bool(run.get("italic")) if run.get("italic") is not None else None
             size = run.get("size")
             if size:
                 r.font.size = Pt(float(size))
@@ -545,9 +526,7 @@ def _replace_paragraph_text(paragraph: Dict[str, Any], new_text: str):
     if runs:
         _redistribute_text_over_runs(paragraph, new_text)
         return
-    paragraph["runs"] = [
-        {"id": 0, "text": new_text, "bold": False, "italic": False, "size": None}
-    ]
+    paragraph["runs"] = [{"id": 0, "text": new_text, "bold": False, "italic": False, "size": None}]
     paragraph["text"] = new_text
 
 
@@ -610,9 +589,7 @@ def _redistribute_text_over_runs(paragraph: Dict[str, Any], new_text: str):
     paragraph["text"] = "".join(run.get("text", "") for run in runs)
 
 
-def _replace_text_range_in_runs(
-    paragraph: Dict[str, Any], start: int, end: int, new_text: str
-):
+def _replace_text_range_in_runs(paragraph: Dict[str, Any], start: int, end: int, new_text: str):
     runs = paragraph.get("runs", [])
     if not runs:
         _replace_paragraph_text(paragraph, new_text)
@@ -690,9 +667,7 @@ def _replace_last_sentence(paragraph: Dict[str, Any], new_sentence: str):
     _replace_text_range_in_runs(paragraph, start, end, new_sentence)
 
 
-def _replace_sentence_at_index(
-    paragraph: Dict[str, Any], sentence_index: int, new_sentence: str
-):
+def _replace_sentence_at_index(paragraph: Dict[str, Any], sentence_index: int, new_sentence: str):
     full_text = paragraph.get("text") or ""
     sentences = _split_sentences(full_text)
     if not sentences:
@@ -739,9 +714,7 @@ async def apply_proposal(req: ProposalApplyRequest):
             if entry.get("type") == "docx":
                 _apply_state_to_docx(entry["path"], state, paragraph_ids)
                 state = parse_document(entry["path"])
-                state = _apply_heading_overrides(
-                    state, entry.get("heading_overrides", {})
-                )
+                state = _apply_heading_overrides(state, entry.get("heading_overrides", {}))
         return {"state": state}
     if scope == "sentence":
         pid = proposal.get("paragraph_id")
@@ -756,9 +729,7 @@ async def apply_proposal(req: ProposalApplyRequest):
             if entry.get("type") == "docx":
                 _apply_state_to_docx(entry["path"], state, paragraph_ids)
                 state = parse_document(entry["path"])
-                state = _apply_heading_overrides(
-                    state, entry.get("heading_overrides", {})
-                )
+                state = _apply_heading_overrides(state, entry.get("heading_overrides", {}))
         return {"state": state}
 
     if scope == "selection":
@@ -768,27 +739,21 @@ async def apply_proposal(req: ProposalApplyRequest):
         selection_end = proposal.get("selection_end")
 
         if not isinstance(pid, int):
-            raise HTTPException(
-                status_code=400, detail="Invalid paragraph id for selection"
-            )
+            raise HTTPException(status_code=400, detail="Invalid paragraph id for selection")
         if pid < 0 or pid >= len(paragraphs):
             raise HTTPException(status_code=400, detail="Invalid paragraph id")
         if not isinstance(selection_start, int) or not isinstance(selection_end, int):
             raise HTTPException(status_code=400, detail="Invalid selection range")
 
         # Replace only the selected text range
-        _replace_text_range_in_runs(
-            paragraphs[pid], selection_start, selection_end, new_text
-        )
+        _replace_text_range_in_runs(paragraphs[pid], selection_start, selection_end, new_text)
 
         if req.doc_id and req.doc_id in DOC_STORE:
             entry = DOC_STORE[req.doc_id]
             if entry.get("type") == "docx":
                 _apply_state_to_docx(entry["path"], state, paragraph_ids)
                 state = parse_document(entry["path"])
-                state = _apply_heading_overrides(
-                    state, entry.get("heading_overrides", {})
-                )
+                state = _apply_heading_overrides(state, entry.get("heading_overrides", {}))
         return {"state": state}
 
     if scope == "multi_selection":
@@ -807,12 +772,8 @@ async def apply_proposal(req: ProposalApplyRequest):
             sel_new_text = sel.get("new_text", "")
 
             if not isinstance(pid, int) or pid < 0 or pid >= len(paragraphs):
-                raise HTTPException(
-                    status_code=400, detail=f"Invalid paragraph id: {pid}"
-                )
-            if not isinstance(selection_start, int) or not isinstance(
-                selection_end, int
-            ):
+                raise HTTPException(status_code=400, detail=f"Invalid paragraph id: {pid}")
+            if not isinstance(selection_start, int) or not isinstance(selection_end, int):
                 raise HTTPException(status_code=400, detail="Invalid selection range")
 
             # Replace the selected text range
@@ -825,9 +786,7 @@ async def apply_proposal(req: ProposalApplyRequest):
             if entry.get("type") == "docx":
                 _apply_state_to_docx(entry["path"], state, paragraph_ids)
                 state = parse_document(entry["path"])
-                state = _apply_heading_overrides(
-                    state, entry.get("heading_overrides", {})
-                )
+                state = _apply_heading_overrides(state, entry.get("heading_overrides", {}))
         return {"state": state}
 
     first_pid = paragraph_ids[0]
@@ -868,7 +827,8 @@ async def chat(req: ChatRequest):
             state = parse_pdf(entry["path"])
 
     intent = parse_intent(req.message, state)
-    if intent.get("tool_call", {}).get("name") == "rewrite_section":
+    tool_call_name = (intent or {}).get("tool_call") or {}
+    if tool_call_name.get("name") == "rewrite_section":
         args = intent["tool_call"]["args"]
         section_name = args.get("section_name", "")
         scope = args.get("scope", "full")
@@ -901,9 +861,7 @@ async def chat(req: ChatRequest):
                     )
 
                 # Find all selected segments in the document
-                multi_selection_info = _find_multi_selection_in_document(
-                    state, segments
-                )
+                multi_selection_info = _find_multi_selection_in_document(state, segments)
                 if not multi_selection_info:
                     return ChatResponse(
                         state=state,
@@ -942,15 +900,9 @@ async def chat(req: ChatRequest):
                         }
                         for seg in rewritten_segments
                     ],
-                    "paragraph_ids": [
-                        seg["paragraph_id"] for seg in rewritten_segments
-                    ],
-                    "old_text": "\n\n".join(
-                        [seg["selected_text"] for seg in rewritten_segments]
-                    ),
-                    "new_text": "\n\n".join(
-                        [seg["new_text"] for seg in rewritten_segments]
-                    ),
+                    "paragraph_ids": [seg["paragraph_id"] for seg in rewritten_segments],
+                    "old_text": "\n\n".join([seg["selected_text"] for seg in rewritten_segments]),
+                    "new_text": "\n\n".join([seg["new_text"] for seg in rewritten_segments]),
                     "match_source": "multi_selection",
                     "confidence": "high",
                 }

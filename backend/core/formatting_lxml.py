@@ -3,6 +3,7 @@ FormattingLxml - Apply formatting to selected text ranges using lxml.
 Preserves all existing formatting while adding new formatting to specific text ranges.
 """
 
+import copy
 from typing import List, Dict, Any, Optional, Tuple
 from lxml import etree
 from .docx_manager import DocxManager
@@ -269,7 +270,7 @@ class FormattingLxml:
     @staticmethod
     def _clone_run_with_text(r_elem: etree._Element, text: str) -> etree._Element:
         """Create a deep copy of a run element with new text."""
-        new_run = etree.deepcopycopy(r_elem)
+        new_run = copy.deepcopy(r_elem)
 
         # Update text content
         for t_elem in new_run.findall("w:t", NSMAP):

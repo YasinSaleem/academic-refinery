@@ -163,8 +163,8 @@ This single `.env` file works for:
 ## API Endpoints
 
 ### Document Operations
-- `POST /upload` - Upload DOCX/PDF file
-- `POST /export` - Export modified DOCX
+- `POST /upload` - Upload DOCX file (PDF uploads not supported for editing)
+- `POST /export` - Export modified DOCX (with exact structure preservation)
 - `POST /chat` - AI chat with document context
 - `POST /apply-proposal` - Apply suggested changes
 
@@ -292,6 +292,60 @@ academic-refinery/
 ├── ROADMAP.md
 └── README.md
 ```
+
+## Testing
+
+The project includes a comprehensive test suite following the testing pyramid best practices:
+- **Unit Tests** (~70%): Fast, isolated tests for individual functions
+- **Integration Tests** (~20%): Tests for component interactions
+- **E2E Tests** (~10%): Full system workflow tests
+
+### Running Tests
+
+All tests are run using `uv` from the `backend` directory:
+
+```bash
+cd backend
+
+# Run all tests
+uv run pytest
+
+# Run specific test categories
+uv run pytest tests/unit/          # Unit tests only
+uv run pytest tests/integration/   # Integration tests only
+uv run pytest tests/e2e/           # E2E tests only
+
+# Run with markers
+uv run pytest -m unit              # Unit tests (fastest)
+uv run pytest -m integration       # Integration tests
+uv run pytest -m e2e               # E2E tests
+
+# Run with coverage
+uv run pytest --cov=. --cov-report=html
+
+# Run specific test file
+uv run pytest tests/unit/test_formatting.py -v
+
+# Run specific test
+uv run pytest tests/unit/test_formatting.py::TestApplyBold::test_apply_bold_true -v
+```
+
+### Test Categories
+
+| Category | Location | Description | Speed |
+|----------|----------|-------------|-------|
+| Unit | `tests/unit/` | Individual function tests, no external dependencies | Fast |
+| Integration | `tests/integration/` | API endpoints, document workflows | Medium |
+| E2E | `tests/e2e/` | Complete user workflows | Slower |
+
+### Writing Tests
+
+Tests should follow these conventions:
+- Place unit tests in `tests/unit/`
+- Place integration tests in `tests/integration/`
+- Place E2E tests in `tests/e2e/`
+- Use fixtures from `tests/conftest.py`
+- Mark tests with `@pytest.mark.unit`, `@pytest.mark.integration`, or `@pytest.mark.e2e`
 
 ## Contributing
 

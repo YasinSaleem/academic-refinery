@@ -1,5 +1,24 @@
 # Development Log
 
+## 2026-02-21
+
+- **BREAKING**: PDF uploads are no longer supported - DOCX only for editing
+  - Simplifies document handling architecture
+  - Better formatting preservation during editing
+  - PDF export still available via LibreOffice
+- **NEW**: Comprehensive test suite with pytest
+  - Unit tests (~70%): `tests/unit/` - formatting, text_replacer, docx_manager, parser, llm, exporter
+  - Integration tests (~20%): `tests/integration/` - document workflows, API endpoints
+  - E2E tests (~10%): `tests/e2e/` - full user workflows
+- **NEW**: Test configuration in `pyproject.toml` with pytest markers
+- **NEW**: Shared fixtures in `tests/conftest.py`
+- **NEW**: Test commands documented in README.md
+- **NEW**: Ruff linter configuration for code quality
+- **NEW**: Coverage configuration for test coverage reports
+- **FIXED**: `etree.deepcopycopy` → `copy.deepcopy` in core modules (lxml API fix)
+- **FIXED**: Null check for `parse_intent` return value in chat endpoint
+- **UPDATED**: ROADMAP.md with immediate priorities and architecture decisions
+
 ## 2026-02-19
 
 - Document upload and parsing (.docx, .pdf)
